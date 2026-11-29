@@ -102,7 +102,7 @@ class _SettingsPageState extends State<SettingsPage> {
             leading: Icon(auth.isLoggedIn ? Icons.account_circle : Icons.person_outline, size: 40),
             title: Text(auth.isLoggedIn ? auth.username ?? '已登录' : '未登录'),
             subtitle: Text(auth.isLoggedIn
-                ? '当前 wenku8.net 登录已失效，在线排行/搜索/分类不可用'
+                ? 'wenku8 全站已关闭，在线排行/搜索/分类不可用'
                 : '点击登录（当前站点登录已失效）'),
             trailing: auth.isLoggedIn
                 ? TextButton(onPressed: () async { await auth.logout(); setState(() {}); }, child: const Text('退出'))
@@ -157,7 +157,7 @@ class _SettingsPageState extends State<SettingsPage> {
           const ListTile(
             leading: Icon(Icons.search),
             title: Text('轻小说文库 · 在线排行/搜索'),
-            subtitle: Text('需登录，当前站点登录已失效'),
+            subtitle: Text('wenku8 全站已关闭，仅保留 UI'),
             trailing: Icon(Icons.cancel, color: Colors.red, size: 20),
           ),
           const ListTile(

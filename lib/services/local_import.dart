@@ -164,31 +164,34 @@ class LocalLibraryService {
     if (bytes.length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) {
       return utf8.decode(bytes.sublist(3), allowMalformed: true);
     }
-    // 无 BOM：先严格 UTF-8；若解码失败或结果像"GBK 被误读为 UTF-8"的乱码，走完整 GBK 解码
-    try {
-      final s = utf8.decode(bytes);
-      // 启发式：纯 ASCII 视为正常；含 CJK 视为正常 UTF-8；
-      // 若大量西文重音字符（GBK 双字节常被 UTF-8 误读为此类）则改走 GBK
-      if (_looksLikeUtf8(s)) return s;
-    } catch (_) {}
+    // 无 BOM：字节级 UTF-8 序列检测（可靠区分 GBK/UTF-8，不受个别坏字节影响），
+    // 再用双候选评分兜底处理混合编码等罕见情况。
+    if (_isUtf8Bytes(bytes)) {
+      return utf8.decode(bytes, allowMalformed: true);
+    }
     return decodeGbk(bytes);
   }
 
-  bool _looksLikeUtf8(String s) {
-    var cjk = 0, latinAccents = 0, replacement = 0;
-    for (final r in s.runes) {
-      if ((r >= 0x4E00 && r <= 0x9FFF) || (r >= 0x3000 && r <= 0x303F) || (r >= 0xFF00 && r <= 0xFFEF)) {
-        cjk++;
-      } else if ((r >= 0xC0 && r <= 0x17F) || r == 0x2019 || r == 0x201C || r == 0x201D || r == 0x2026) {
-        latinAccents++;
-      } else if (r == 0xFFFD) {
-        replacement++;
+  /// 字节级 UTF-8 检测：统计合法多字节序列 vs 孤立续字节。
+  /// GBK 文件的高字节后极少跟 [80-BF] 续字节，UTF-8 文件则大量出现合法序列。
+  bool _isUtf8Bytes(List<int> b) {
+    int multi = 0, valid = 0, stray = 0;
+    for (var i = 0; i < b.length; i++) {
+      final c = b[i];
+      if (c >= 0xE0 && c <= 0xEF && i + 2 < b.length &&
+          b[i + 1] >= 0x80 && b[i + 1] <= 0xBF && b[i + 2] >= 0x80 && b[i + 2] <= 0xBF) {
+        multi++; valid++; i += 2;
+      } else if (c >= 0xC2 && c <= 0xDF && i + 1 < b.length &&
+          b[i + 1] >= 0x80 && b[i + 1] <= 0xBF) {
+        multi++; valid++; i++;
+      } else if (c >= 0x80 && c <= 0xBF) {
+        stray++; multi++; // 孤立续字节 = 非法 UTF-8
+      } else if (c >= 0xF0) {
+        multi++; stray++; // 4字节序列按可疑处理（中文文本罕见）
       }
     }
-    if (replacement > 0) return false;
-    if (cjk > 0) return true; // 有中文 → UTF-8 正确
-    if (latinAccents > 8 && latinAccents * 2 > s.runes.length) return false; // 乱码特征
-    return true;
+    // 多字节样本足够多且 90%+ 合法 → UTF-8
+    return multi > 20 && valid * 10 > multi * 9;
   }
 
   // ============ TXT 卷/章结构解析 ============

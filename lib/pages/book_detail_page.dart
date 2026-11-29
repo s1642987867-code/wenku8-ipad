@@ -119,7 +119,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
           if (_loading)
             const SliverFillRemaining(child: Center(child: CircularProgressIndicator()))
           else if (_error != null)
-            SliverFillRemaining(child: Center(child: Padding(padding: EdgeInsets.all(24), child: Text('加载失败: $_error\n\nwenku8.net 可能暂时不可用。\n排行/搜索/分类需登录后访问，当前站点登录已失效。\n在线阅读（书页→目录→正文）和全本 TXT 下载仍可使用。', style: TextStyle(color: Colors.grey), textAlign: TextAlign.center))))
+            SliverFillRemaining(child: Center(child: Padding(padding: EdgeInsets.all(24), child: Text('加载失败: $_error\n\n轻小说文库（wenku8）全站已于近期正式关闭（公告：本站正式关闭），\n网页阅读与全本 TXT 下载均已不可用。\n本地导入的书籍不受影响；目录快照中的书目仍可浏览。\n推荐改用哔哩轻小说（发现页）在线阅读。', style: TextStyle(color: Colors.grey), textAlign: TextAlign.center))))
           else ...[
             SliverToBoxAdapter(child: _buildActions(book)),
             SliverToBoxAdapter(child: _buildIntro(book)),

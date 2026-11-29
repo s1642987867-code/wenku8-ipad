@@ -106,9 +106,9 @@ class _LoginPageState extends State<LoginPage> {
             ],
             const SizedBox(height: 24),
             const Text(
-              '当前 wenku8.net 登录功能已失效\n'
+              '轻小说文库（wenku8）全站已正式关闭\n'
               '发现/搜索使用本地 4328 本目录快照\n'
-              '在线阅读和全本下载不受影响',
+              '本地导入的书籍不受影响，推荐使用哔哩轻小说',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
