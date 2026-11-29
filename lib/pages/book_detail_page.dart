@@ -61,13 +61,15 @@ class _BookDetailPageState extends State<BookDetailPage> {
         setState(() { _loading = false; });
         return;
       }
-      // wenku8 源：优先网页爬虫获取目录（更实时）
-      final (book, vols) = await _scraper.toc(widget.aid);
+      // wenku8 源：站点已永久关闭，不再请求在线——直接用本地目录快照
+      final catBook = _catalogBook(widget.aid);
       if (!mounted) return;
-      _book = book;
-      _volumes = vols;
-      // 默认展开第一卷
-      if (vols.isNotEmpty) _expanded.add(vols.first.vid);
+      if (catBook == null) {
+        setState(() { _loading = false; _error = '本地目录快照中未找到该书（aid: ${widget.aid}）'; });
+        return;
+      }
+      _book = catBook;
+      _volumes = null; // 无在线目录
       setState(() { _loading = false; });
     } catch (e) {
       if (!mounted) return;
@@ -75,18 +77,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
         setState(() { _loading = false; _error = '$e'; });
         return;
       }
-      // 回退到 TXT 全本下载
-      try {
-        final (book, vols) = await _api.bookDetail(widget.aid);
-        if (!mounted) return;
-        _book = book;
-        _volumes = vols;
-        if (vols.isNotEmpty) _expanded.add(vols.first.vid);
-        setState(() { _loading = false; });
-      } catch (e2) {
-        if (!mounted) return;
-        setState(() { _loading = false; _error = '$e2'; });
-      }
+      setState(() { _loading = false; _error = '$e'; });
     }
   }
 
@@ -121,6 +112,13 @@ class _BookDetailPageState extends State<BookDetailPage> {
           else if (_error != null)
             SliverFillRemaining(child: Center(child: Padding(padding: EdgeInsets.all(24), child: Text('加载失败: $_error\n\n轻小说文库（wenku8）全站已于近期正式关闭（公告：本站正式关闭），\n网页阅读与全本 TXT 下载均已不可用。\n本地导入的书籍不受影响；目录快照中的书目仍可浏览。\n推荐改用哔哩轻小说（发现页）在线阅读。', style: TextStyle(color: Colors.grey), textAlign: TextAlign.center))))
           else ...[
+            if (!_isLino)
+              SliverToBoxAdapter(child: Container(
+                color: Colors.orange.shade50,
+                padding: const EdgeInsets.all(10),
+                child: const Text('⚠ 轻小说文库（wenku8）已永久关闭，在线阅读/下载不可用。本地导入功能不受影响。',
+                  style: TextStyle(fontSize: 12, color: Colors.orange)),
+              )),
             SliverToBoxAdapter(child: _buildActions(book)),
             SliverToBoxAdapter(child: _buildIntro(book)),
             _buildTocList(),
@@ -217,33 +215,38 @@ class _BookDetailPageState extends State<BookDetailPage> {
   Widget _buildActions(Book book) {
     final inShelf = ShelfService.instance.contains(book.aid);
     final shelfEntry = ShelfService.instance.get(book.aid);
+    final isWenku8 = !_isLino;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Row(
         children: [
           Expanded(
             child: FilledButton.icon(
-              onPressed: () {
-                if (_volumes == null) return;
-                final flatChapters = _volumes!.expand((v) => v.chapters).toList();
-                if (flatChapters.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('目录为空，无法阅读')));
-                  return;
-                }
-                int startIdx = shelfEntry?.lastChapterIdx ?? 0;
-                if (startIdx >= flatChapters.length) startIdx = 0;
-                final ch = flatChapters[startIdx];
-                Navigator.push(context, MaterialPageRoute(
-                  builder: (_) => ReaderPage(
-                    aid: book.aid,
-                    book: book,
-                    volumes: _volumes!,
-                    initialChapterIdx: startIdx,
-                  ),
-                ));
-              },
+              onPressed: isWenku8
+                  ? null // wenku8 已关站，禁用阅读按钮
+                  : () {
+                      if (_volumes == null) return;
+                      final flatChapters = _volumes!.expand((v) => v.chapters).toList();
+                      if (flatChapters.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('目录为空，无法阅读')));
+                        return;
+                      }
+                      int startIdx = shelfEntry?.lastChapterIdx ?? 0;
+                      if (startIdx >= flatChapters.length) startIdx = 0;
+                      final ch = flatChapters[startIdx];
+                      Navigator.push(context, MaterialPageRoute(
+                        builder: (_) => ReaderPage(
+                          aid: book.aid,
+                          book: book,
+                          volumes: _volumes!,
+                          initialChapterIdx: startIdx,
+                        ),
+                      ));
+                    },
               icon: const Icon(Icons.menu_book),
-              label: Text(shelfEntry?.lastChapterTitle != null ? '继续阅读' : '开始阅读'),
+              label: Text(isWenku8
+                  ? '站点已关闭，无法在线阅读'
+                  : (shelfEntry?.lastChapterTitle != null ? '继续阅读' : '开始阅读')),
             ),
           ),
           const SizedBox(width: 8),
