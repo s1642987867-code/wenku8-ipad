@@ -6,7 +6,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 
 import '../api/linovelib_api.dart';
 import '../api/novel_catalog.dart';
-import '../api/web_scraper.dart';
 import '../models/models.dart';
 import 'book_detail_page.dart';
 
@@ -30,8 +29,6 @@ class _SearchPageState extends State<SearchPage> {
     setState(() { _searching = true; _searched = true; _onlineError = null; });
 
     if (_online) {
-      // 哔哩在线搜索有验证码防护，无法爬虫直搜。
-      // 改为：关键词匹配内置热门书单；纯数字则按 nid 直达书页。
       final kwTrim = kw.trim();
       final nid = int.tryParse(kwTrim);
       try {
@@ -41,7 +38,15 @@ class _SearchPageState extends State<SearchPage> {
           setState(() { _results = [book]; _searching = false; });
           return;
         }
-        // 关键词：抓月榜+周榜，按标题过滤
+        // 关键词：在线搜索（_get 内部会自动回退备用端点），失败再降级为榜单过滤
+        List<Book> online = [];
+        try { online = await _lino.search(kwTrim); } catch (_) {}
+        if (!mounted) return;
+        if (online.isNotEmpty) {
+          setState(() { _results = online; _searching = false; _onlineError = null; });
+          return;
+        }
+        // 降级：抓月榜+周榜，按标题过滤
         final all = <Book>[];
         for (final p in ['monthvisit', 'weekvisit', 'allvisit']) {
           try { all.addAll(await _lino.ranking(period: p)); } catch (_) {}
@@ -54,7 +59,7 @@ class _SearchPageState extends State<SearchPage> {
           _results = filtered;
           _searching = false;
           _onlineError = filtered.isEmpty
-              ? '哔哩轻小说在线搜索需验证码，当前仅支持：\n1. 输入书号(NID)直达，如 2725\n2. 从热门榜单中筛选\n试试「发现 → 哔哩·月榜」'
+              ? '哔哩轻小说在线搜索失败（可能需要验证码），当前仅支持：\n1. 输入书号(NID)直达，如 2725\n2. 从热门榜单中筛选\n试试「发现 → 哔哩·月榜」'
               : null;
         });
       } catch (e) {
@@ -63,19 +68,17 @@ class _SearchPageState extends State<SearchPage> {
       }
     } else {
       final kwTrim = kw.trim();
-      // wenku8：纯数字 = 书号直达（实时爬取书页）
+      // wenku8：站点已关闭——改为本地目录快照搜索 + 纯数字书号直达（走快照详情页）
       final aid = int.tryParse(kwTrim);
       if (aid != null && aid > 0 && aid < 10000) {
         try {
-          setState(() { _searching = true; });
-          final scraper = WebScraper();
-          final book = await scraper.bookInfo(kwTrim);
+          final catBook = NovelCatalog.instance.search(kwTrim, limit: 1).firstOrNull?.toBook();
           if (!mounted) return;
-          setState(() { _results = [book]; _searching = false; });
-          return;
-        } catch (e) {
-          // 书号爬取失败，回退本地搜索
-        }
+          if (catBook != null) {
+            setState(() { _results = [catBook]; _searching = false; });
+            return;
+          }
+        } catch (_) {}
       }
       final books = NovelCatalog.instance.search(kwTrim, limit: 100).map((e) => e.toBook()).toList();
       if (!mounted) return;
@@ -128,7 +131,7 @@ class _SearchPageState extends State<SearchPage> {
             child: !_searched
                 ? Center(
                     child: Text(
-                      _online ? '哔哩轻小说 (linovelib.com)\n输入书号(NID)直达 · 或关键词筛选热门榜' : '轻小说文库\n书名/作者搜索 · 输入书号(1-4402)直达在线书页',
+                      _online ? '哔哩轻小说 (linovelib.com)\n书名/作者搜索 · 输入书号(NID)直达' : '轻小说文库\n书名/作者搜索（本地目录快照） · 输入书号直达',
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.grey),
                     ),

@@ -68,6 +68,18 @@ class ChapterCacheService {
     }
   }
 
+  /// 条件清空：只删满足条件的 aid 的缓存文件
+  Future<void> clearWhere(bool Function(String aid) test) async {
+    await for (final f in _dir.list()) {
+      if (f is File) {
+        final name = f.uri.pathSegments.last;
+        final us = name.indexOf('_');
+        final aid = us > 0 ? name.substring(0, us) : name;
+        if (test(aid)) await f.delete();
+      }
+    }
+  }
+
   /// 整本缓存（下载全书）
   Future<int> cacheWholeBook(String aid, List<Volume> volumes, Future<String> Function(String cid) fetch) async {
     var cached = 0;
@@ -120,6 +132,17 @@ class HistoryService {
     _history.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('reading_history');
+  }
+
+  /// 移除指定来源的历史（如 wenku8 关站后清理其记录）
+  Future<int> removeBySource(bool Function(String aid) test) async {
+    final before = _history.length;
+    _history.removeWhere((h) => test(h['aid']?.toString() ?? ''));
+    if (_history.length != before) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('reading_history', jsonEncode(_history));
+    }
+    return before - _history.length;
   }
 }
 

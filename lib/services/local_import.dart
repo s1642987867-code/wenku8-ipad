@@ -159,17 +159,74 @@ class LocalLibraryService {
     return book;
   }
 
-  /// 自动编码检测：UTF-8 BOM → 严格 UTF-8 → 完整 GBK 映射表
+  /// 自动编码检测：BOM（UTF-8/UTF-16/UTF-32）→ 字节级 UTF-8 → GBK
   String _decodeAuto(List<int> bytes) {
+    // UTF-8 BOM
     if (bytes.length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) {
       return utf8.decode(bytes.sublist(3), allowMalformed: true);
     }
-    // 无 BOM：字节级 UTF-8 序列检测（可靠区分 GBK/UTF-8，不受个别坏字节影响），
-    // 再用双候选评分兜底处理混合编码等罕见情况。
+    // UTF-32 BOM（先查，避免与 UTF-16 混淆）
+    if (bytes.length >= 4 && ((bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0xFE && bytes[3] == 0xFF) ||
+        (bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00))) {
+      return _decodeUtf32(bytes);
+    }
+    // UTF-16 BOM
+    if (bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) {
+      return _decodeUtf16(bytes, littleEndian: true);
+    }
+    if (bytes.length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) {
+      return _decodeUtf16(bytes, littleEndian: false);
+    }
+    // 无 BOM 的 UTF-16：中文文本特征是大量 0x00 字节（每两个字节一个高位的 0x00）
+    if (bytes.length > 100) {
+      int zeros = 0;
+      for (var i = 0; i < 200 && i < bytes.length; i++) {
+        if (bytes[i] == 0x00) zeros++;
+      }
+      if (zeros > 60) {
+        // 高位字节 0x00 占多数 → UTF-16LE（Windows 记事本"Unicode"）
+        return _decodeUtf16(bytes, littleEndian: true);
+      }
+    }
+    // 无 BOM：字节级 UTF-8 序列检测（可靠区分 GBK/UTF-8，不受个别坏字节影响）。
     if (_isUtf8Bytes(bytes)) {
       return utf8.decode(bytes, allowMalformed: true);
     }
     return decodeGbk(bytes);
+  }
+
+  String _decodeUtf16(List<int> b, {required bool littleEndian}) {
+    final sb = StringBuffer();
+    for (var i = 0; i + 1 < b.length; i += 2) {
+      final lo = littleEndian ? b[i] : b[i + 1];
+      final hi = littleEndian ? b[i + 1] : b[i];
+      final unit = (hi << 8) | lo;
+      if (unit >= 0xD800 && unit <= 0xDBFF && i + 3 < b.length) {
+        // 代理对
+        final loLo = littleEndian ? b[i + 2] : b[i + 3];
+        final loHi = littleEndian ? b[i + 3] : b[i + 2];
+        final u2 = (loHi << 8) | loLo;
+        if (u2 >= 0xDC00 && u2 <= 0xDFFF) {
+          sb.writeCharCode(0x10000 + ((unit - 0xD800) << 10) + (u2 - 0xDC00));
+          i += 2;
+          continue;
+        }
+      }
+      if (unit != 0) sb.writeCharCode(unit);
+    }
+    return sb.toString();
+  }
+
+  String _decodeUtf32(List<int> b) {
+    final sb = StringBuffer();
+    final le = b[0] == 0xFF;
+    for (var i = 4; i + 3 < b.length; i += 4) {
+      final v = le
+          ? (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24))
+          : ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]);
+      if (v > 0 && v <= 0x10FFFF) sb.writeCharCode(v);
+    }
+    return sb.toString();
   }
 
   /// 字节级 UTF-8 检测：统计合法多字节序列 vs 孤立续字节。
@@ -306,7 +363,7 @@ class LocalLibraryService {
         if (f.name == fullPath || f.name.endsWith('/$fullPath') || f.name == cleanHref) { htmlFile = f; break; }
       }
       if (htmlFile == null) continue;
-      final html = utf8.decode(htmlFile.content as Uint8List, allowMalformed: true);
+      final html = _decodeAuto(htmlFile.content as Uint8List);
       if (html.trim().isEmpty) continue;
 
       final titleM = RegExp(r'<h[1-6][^>]*>([^<]+)</h[1-6]>').firstMatch(html);

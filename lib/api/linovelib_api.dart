@@ -23,7 +23,7 @@ class LinovelibApi {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 
   final http.Client _client;
-  final RateGate _gate = RateGate();
+  final RateGate _gate = RateGate(interval: const Duration(milliseconds: 2200)); // 防429
   final Map<String, (Book, List<Volume>)> _tocCache = {};
 
   LinovelibApi({http.Client? client}) : _client = client ?? http.Client();
@@ -46,6 +46,12 @@ class LinovelibApi {
             .timeout(const Duration(seconds: 20));
         if (resp.statusCode == 200) return utf8.decode(resp.bodyBytes);
         lastErr = Wenku8Exception('HTTP ${resp.statusCode}: $path');
+        if (resp.statusCode == 429) {
+          // 被限流：等待较长时间再重试（Retry-After 头优先）
+          final ra = int.tryParse(resp.headers['retry-after'] ?? '') ?? 3;
+          await Future.delayed(Duration(seconds: ra + 1));
+          continue;
+        }
       } catch (e) {
         lastErr = e;
       }
@@ -202,15 +208,26 @@ class LinovelibApi {
     return text;
   }
 
-  /// 提取 id="TextContent" 内的段落文本
+  /// 提取 id="TextContent" 内的段落文本；插图行输出 "IMG::url" 标记
   String _extractContent(String html) {
     final start = html.indexOf('id="TextContent"');
     if (start < 0) return '';
     // 取到正文容器结束（粗略：取接下来的 60KB）
     final seg = html.substring(start, start + 60000 < html.length ? start + 60000 : html.length);
+    // 先把插图占位替换为标记（imagecontent lazyload 的 data-src 是真实URL）
+    final body = seg.replaceAllMapped(
+        RegExp(r'<img[^>]*class="[^"]*imagecontent[^"]*"[^>]*data-src="([^"]+)"[^>]*>'),
+        (m) => '\nIMG::${m.group(1)}\n');
     final paras = <String>[];
-    for (final m in RegExp(r'<p>([\s\S]*?)</p>').allMatches(seg)) {
+    // 段落与IMG标记按出现顺序提取
+    for (final m in RegExp(r'<p>([\s\S]*?)</p>|(IMG::[^\s"<>]+)').allMatches(body)) {
+      final img = m.group(2);
+      if (img != null) {
+        paras.add(img);
+        continue;
+      }
       var t = m.group(1)!
+          .replaceAll(RegExp(r'<img[^>]*class="[^"]*imagecontent[^"]*"[^>]*data-src="([^"]+)"[^>]*>'), 'IMG::\$1')
           .replaceAll(RegExp(r'<[^>]+>'), '')
           .replaceAll('&nbsp;', ' ')
           .replaceAll('&lt;', '<')
@@ -242,13 +259,11 @@ class LinovelibApi {
 
   // ============ 搜索 ============
 
-  /// 在线搜索（部分地区网络可能被拒；失败返回空并抛 Wenku8Exception）
+  /// 在线搜索：先试 /s/{kw}.html，被拒则回退 /S6/?searchkey= 表单端点
   Future<List<Book>> search(String keyword, {int limit = 20}) async {
-    final kw = Uri.encodeComponent(keyword);
-    try {
-      final html = await _get('/s/$kw.html');
-      final books = <Book>[];
-      final seen = <String>{};
+    final books = <Book>[];
+    final seen = <String>{};
+    void collect(String html) {
       for (final m in RegExp(
               r'<a[^>]*href="/novel/(\d+)\.html"[^>]*title="([^"]{2,60})"')
           .allMatches(html)) {
@@ -261,12 +276,26 @@ class LinovelibApi {
           coverUrl: coverUrl(nid),
           source: BookSource.linovelib,
         ));
-        if (books.length >= limit) break;
+        if (books.length >= limit) return;
       }
-      return books;
-    } catch (e) {
-      throw Wenku8Exception('linovelib 搜索不可用（可能是网络限制），请使用 wenku8 本地目录搜索');
     }
+
+    final kw = Uri.encodeComponent(keyword);
+    // 端点1：/s/{kw}.html
+    try {
+      final html = await _get('/s/$kw.html');
+      collect(html);
+      if (books.isNotEmpty) return books;
+    } catch (_) {}
+    // 端点2：/S6/?searchkey=（站内搜索表单 action）
+    try {
+      final html2 = await _get('/S6/?searchkey=$kw');
+      collect(html2);
+    } catch (_) {}
+    if (books.isEmpty) {
+      throw Wenku8Exception('哔哩轻小说搜索失败（可能需要验证码），请稍后重试或从「发现 → 哔哩·月榜」筛选');
+    }
+    return books;
   }
 
   void dispose() => _client.close();

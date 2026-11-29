@@ -478,6 +478,29 @@ class _ReaderPageState extends State<ReaderPage> {
             const SizedBox(height: 24),
             ...paras.asMap().entries.map((e) {
               final isHit = _searchHits.contains(e.key);
+              // 插图行（哔哩源 IMG::url 标记）
+              if (e.value.startsWith('IMG::')) {
+                final url = e.value.substring(5);
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: Image.network(
+                      url,
+                      fit: BoxFit.contain,
+                      width: double.infinity,
+                      headers: const {'Referer': 'https://www.linovelib.com/', 'User-Agent': 'Mozilla/5.0'},
+                      errorBuilder: (_, __, ___) => Container(
+                        height: 120, color: Colors.grey.shade300,
+                        alignment: Alignment.center,
+                        child: const Text('插图加载失败', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                      ),
+                      loadingBuilder: (_, child, progress) =>
+                          progress == null ? child : const SizedBox(height: 120, child: Center(child: CircularProgressIndicator(strokeWidth: 2))),
+                    ),
+                  ),
+                );
+              }
               return Padding(
                 padding: EdgeInsets.only(bottom: settings.paragraphSpacing),
                 child: Container(
@@ -540,7 +563,18 @@ class _ReaderPageState extends State<ReaderPage> {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: _pages[i].map((p) => Padding(
+                    children: _pages[i].map((p) => p.startsWith('IMG::')
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Image.network(
+                              p.substring(5),
+                              fit: BoxFit.contain,
+                              width: double.infinity,
+                              headers: const {'Referer': 'https://www.linovelib.com/', 'User-Agent': 'Mozilla/5.0'},
+                              errorBuilder: (_, __, ___) => const SizedBox(height: 80, child: Center(child: Text('插图加载失败', style: TextStyle(color: Colors.grey, fontSize: 13)))),
+                            ),
+                          )
+                        : Padding(
                       padding: EdgeInsets.only(bottom: settings.paragraphSpacing),
                       child: Text(
                         '$indentStr$p',
@@ -552,7 +586,7 @@ class _ReaderPageState extends State<ReaderPage> {
                         ),
                         textAlign: settings.justifyText ? TextAlign.justify : TextAlign.left,
                       ),
-                    )).toList(),
+                    ))).toList(),
                   ),
                 ),
                 Text('${i + 1}/${_pages.length}', style: TextStyle(fontSize: 11, color: textColor.withOpacity(0.4))),

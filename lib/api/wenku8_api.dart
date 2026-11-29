@@ -16,16 +16,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import '../src/gbk.dart';
 
-/// 限速门：两次请求间隔 ≥ 1.2s
+/// 限速门：两次请求间隔 ≥ interval（默认 1.2s；哔哩源用 2.2s 防 429）
 class RateGate {
+  final Duration interval;
   DateTime _last = DateTime.fromMillisecondsSinceEpoch(0);
   Future<void> _chain = Future.value();
+  RateGate({this.interval = const Duration(milliseconds: 1200)});
   Future<void> wait() {
     final task = _chain.then((_) async {
       final now = DateTime.now();
       final diff = now.difference(_last);
-      const min = Duration(milliseconds: 1200);
-      if (diff < min) await Future.delayed(min - diff);
+      if (diff < interval) await Future.delayed(interval - diff);
       _last = DateTime.now();
     });
     _chain = task.catchError((_) {});

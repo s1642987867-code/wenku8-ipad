@@ -176,6 +176,31 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HistoryPage())),
           ),
           ListTile(
+            leading: const Icon(Icons.delete_sweep),
+            title: const Text('清除轻小说文库记录'),
+            subtitle: const Text('wenku8 已关站，清除其历史与缓存（不影响本地书）'),
+            onTap: () async {
+              final histN = await HistoryService.instance.removeBySource((aid) =>
+                  !aid.startsWith('local_') && !aid.startsWith('lino_'));
+              // 清 wenku8 章节缓存文件（aid 非 local_/lino_ 前缀）
+              var cacheN = 0;
+              await ChapterCacheService.instance.clearWhere((aid) =>
+                  !aid.startsWith('local_') && !aid.startsWith('lino_'));
+              // 书架上的 wenku8 书移除
+              final shelf = ShelfService.instance.list.where((e) =>
+                  !e.book.aid.startsWith('local_') && !e.book.aid.startsWith('lino_')).toList();
+              for (final e in shelf) {
+                await ShelfService.instance.remove(e.book.aid);
+                cacheN++;
+              }
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('已清除：历史 $histN 条、书架 $cacheN 本、wenku8 章节缓存')),
+              );
+              setState(() {});
+            },
+          ),
+          ListTile(
             leading: const Icon(Icons.cleaning_services),
             title: const Text('章节缓存管理'),
             onTap: () async {
