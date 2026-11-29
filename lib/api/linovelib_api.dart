@@ -62,9 +62,15 @@ class LinovelibApi {
 
   // ============ 排行榜 ============
 
-  /// 排行榜书籍列表。period: weekvisit/monthvisit/allvisit
+  /// 排行榜书籍列表（第1页）。period: weekvisit/monthvisit/allvisit/...
   Future<List<Book>> ranking({String period = 'monthvisit'}) async {
-    final html = await _get('/top/$period.html');
+    return rankingPage(period: period, page: 1);
+  }
+
+  /// 排行榜书籍列表（指定页）。URL 形如 /top/{period}.html 或 /top/{period}/{page}.html
+  Future<List<Book>> rankingPage({String period = 'monthvisit', int page = 1}) async {
+    final path = page <= 1 ? '/top/$period.html' : '/top/$period/$page.html';
+    final html = await _get(path);
     final books = <Book>[];
     final seen = <String>{};
     for (final m in _rankLink.allMatches(html)) {
