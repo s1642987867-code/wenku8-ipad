@@ -586,7 +586,7 @@ class _ReaderPageState extends State<ReaderPage> {
                         ),
                         textAlign: settings.justifyText ? TextAlign.justify : TextAlign.left,
                       ),
-                    ))).toList(),
+                    )).toList(),
                   ),
                 ),
                 Text('${i + 1}/${_pages.length}', style: TextStyle(fontSize: 11, color: textColor.withOpacity(0.4))),
