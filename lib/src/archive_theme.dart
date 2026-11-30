@@ -199,22 +199,28 @@ class BookshelfRow extends StatelessWidget {
       child: Stack(
         alignment: Alignment.bottomCenter,
         children: [
-          // 书脊排
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < bookSpines.length; i++) ...[
-                Transform(
-                  alignment: Alignment.center,
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, 0.002)
-                    ..rotateY(i.isEven ? -0.12 : 0.12)
-                    ..translate(0.0, i.isEven ? -2.0 : 2.0),
-                  child: bookSpines[i],
-                ),
-                const SizedBox(width: 2),
-              ],
-            ],
+          // 书脊排（窄屏自动横向滚动，防止溢出）
+          Positioned.fill(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < bookSpines.length; i++) ...[
+                    Transform(
+                      alignment: Alignment.center,
+                      transform: Matrix4.identity()
+                        ..setEntry(3, 2, 0.002)
+                        ..rotateY(i.isEven ? -0.12 : 0.12)
+                        ..translate(0.0, i.isEven ? -2.0 : 2.0),
+                      child: bookSpines[i],
+                    ),
+                    const SizedBox(width: 2),
+                  ],
+                ],
+              ),
+            ),
           ),
           // 书架隔板阴影
           Positioned(
@@ -242,8 +248,9 @@ class BookSpine extends StatelessWidget {
   final String title;
   final VoidCallback? onTap;
   final int index;
+  final bool selected;
   const BookSpine({super.key, required this.title, this.coverUrl,
-      this.onTap, this.index = 0});
+      this.onTap, this.index = 0, this.selected = false});
 
   @override
   Widget build(BuildContext context) {
@@ -263,14 +270,16 @@ class BookSpine extends StatelessWidget {
                     topRight: Radius.circular(3),
                   ),
                   border: Border.all(
-                      color: dark
-                          ? ArchiveTheme.darkInk.withOpacity(0.15)
-                          : const Color(0xFFE2DCCF),
-                      width: 1),
+                      color: selected
+                          ? ArchiveTheme.ink
+                          : (dark
+                              ? ArchiveTheme.darkInk.withOpacity(0.15)
+                              : const Color(0xFFE2DCCF)),
+                      width: selected ? 1.5 : 1),
                   boxShadow: [
                     BoxShadow(
-                        color: Colors.black.withOpacity(0.10),
-                        blurRadius: 6,
+                        color: Colors.black.withOpacity(selected ? 0.18 : 0.10),
+                        blurRadius: selected ? 10 : 6,
                         offset: const Offset(3, 0)),
                   ],
                 ),

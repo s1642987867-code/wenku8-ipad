@@ -298,7 +298,10 @@ class _ReaderPageState extends State<ReaderPage> {
         _scrollToParagraph(hits.first);
       } else {
         // 翻页模式：跳到第一个命中段所在的页
-        final page = _pageOfParagraph(hits.first);
+        var page = _pageOfParagraph(hits.first);
+        if (SettingsService.instance.current.pageMode == 'dual' && page.isOdd) {
+          page--; // 对页模式对齐到左页
+        }
         if (page >= 0 && _pageController.hasClients) {
           _pageController.jumpToPage(page);
         } else if (page >= 0) {
@@ -540,30 +543,38 @@ class _ReaderPageState extends State<ReaderPage> {
               Expanded(
                 child: ListView(
                   padding: EdgeInsets.zero,
-                  children: paras.map((p) => p.startsWith('IMG::')
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Image.network(
-                            p.substring(5),
-                            fit: BoxFit.contain,
-                            width: double.infinity,
-                            headers: const {'Referer': 'https://www.linovelib.com/', 'User-Agent': 'Mozilla/5.0'},
-                            errorBuilder: (_, __, ___) => const SizedBox(height: 80, child: Center(child: Text('插图加载失败', style: TextStyle(color: Colors.grey, fontSize: 13)))),
-                          ),
-                        )
-                      : Padding(
-                          padding: EdgeInsets.only(bottom: settings.paragraphSpacing),
-                          child: Text(
-                            '$indentStr$p',
-                            style: TextStyle(
-                              fontSize: settings.fontSize * 0.9, // 对页稍小
-                              height: settings.lineHeight,
-                              color: textColor,
-                              fontFamily: settings.fontFamily == 'system' ? null : settings.fontFamily,
+                  children: paras.asMap().entries.map((pe) {
+                    final p = pe.value;
+                    final isHit = _searchHits.contains(_paragraphStartIndex(pageNo < 0 ? 0 : pageNo) + pe.key);
+                    return p.startsWith('IMG::')
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Image.network(
+                              p.substring(5),
+                              fit: BoxFit.contain,
+                              width: double.infinity,
+                              headers: const {'Referer': 'https://www.linovelib.com/', 'User-Agent': 'Mozilla/5.0'},
+                              errorBuilder: (_, __, ___) => const SizedBox(height: 80, child: Center(child: Text('插图加载失败', style: TextStyle(color: Colors.grey, fontSize: 13)))),
                             ),
-                            textAlign: settings.justifyText ? TextAlign.justify : TextAlign.left,
-                          ),
-                        )).toList(),
+                          )
+                        : Padding(
+                            padding: EdgeInsets.only(bottom: settings.paragraphSpacing),
+                            child: Container(
+                              decoration: isHit ? BoxDecoration(color: Colors.yellow.withOpacity(0.25), borderRadius: BorderRadius.circular(4)) : null,
+                              padding: isHit ? const EdgeInsets.symmetric(horizontal: 4) : EdgeInsets.zero,
+                              child: Text(
+                                '$indentStr$p',
+                                style: TextStyle(
+                                  fontSize: settings.fontSize * 0.9, // 对页稍小
+                                  height: settings.lineHeight,
+                                  color: textColor,
+                                  fontFamily: settings.fontFamily == 'system' ? null : settings.fontFamily,
+                                ),
+                                textAlign: settings.justifyText ? TextAlign.justify : TextAlign.left,
+                              ),
+                            ),
+                          );
+                  }).toList(),
                 ),
               ),
               // 页脚页码

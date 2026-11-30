@@ -25,7 +25,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
       length: 4,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('发现'),
+          toolbarHeight: 0, // 头部已在页面内（W8 档案头），顶栏收起
           bottom: const TabBar(isScrollable: true, tabs: [
             Tab(text: '书架档案'),
             Tab(text: '排行'),
@@ -96,15 +96,51 @@ class _LinovelibTabState extends State<_LinovelibTab> {
                   ? const Center(child: SizedBox(width: 22, height: 22,
                       child: CircularProgressIndicator(strokeWidth: 2, color: ArchiveTheme.ink)))
                   : RefreshIndicator(
+                      color: ArchiveTheme.ink,
                       onRefresh: _load,
                       child: ListView.builder(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                         itemCount: _books!.length,
-                        itemBuilder: (ctx, i) => ListTile(
-                          leading: Text('${i + 1}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: i < 3 ? Colors.orange : Colors.grey)),
-                          title: Text(_books![i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          onTap: () => Navigator.push(context,
-                              MaterialPageRoute(builder: (_) => BookDetailPage(aid: _books![i].aid, book: _books![i]))),
-                        ),
+                        itemBuilder: (ctx, i) {
+                          final b = _books![i];
+                          final rank = i + 1;
+                          return GestureDetector(
+                            onTap: () => Navigator.push(context,
+                                MaterialPageRoute(builder: (_) => BookDetailPage(aid: b.aid, book: b))),
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 4),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: ArchiveTheme.cardColor(context).withOpacity(ArchiveTheme.of(context) ? 1 : 0.78),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: ArchiveTheme.divider(context), width: 1),
+                              ),
+                              child: Row(
+                                children: [
+                                  // 档案排名号
+                                  SizedBox(
+                                    width: 34,
+                                    child: Text(rank.toString().padLeft(2, '0'),
+                                        style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: rank <= 3 ? FontWeight.w800 : FontWeight.w500,
+                                            letterSpacing: 1,
+                                            color: rank <= 3 ? ArchiveTheme.ink : ArchiveTheme.textFaint(context),
+                                            fontFeatures: const [FontFeature.tabularFigures()])),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(b.title,
+                                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600,
+                                            color: ArchiveTheme.text(context))),
+                                  ),
+                                  Icon(Icons.north_east, size: 14, color: ArchiveTheme.textFaint(context)),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
         ),
@@ -116,8 +152,13 @@ class _LinovelibTabState extends State<_LinovelibTab> {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
-        label: Text(label),
+        label: Text(label, style: TextStyle(
+            fontSize: 13,
+            letterSpacing: 1,
+            color: _period == period ? ArchiveTheme.bg : ArchiveTheme.textSoft(context))),
         selected: _period == period,
+        selectedColor: ArchiveTheme.ink,
+        showCheckmark: false,
         onSelected: (_) { setState(() => _period = period); _load(); },
       ),
     );
@@ -137,6 +178,7 @@ class _RecommendTabState extends State<_RecommendTab> {
   int _shelfPage = 0;       // 书架页码（每页 8 本）
   int _perPage = 8;
   bool _gridView = false;   // 书架视图 / 网格视图切换
+  int _selectedIdx = 0;     // 书架内选中索引（档案卡联动）
 
   @override
   void initState() {
@@ -146,7 +188,7 @@ class _RecommendTabState extends State<_RecommendTab> {
 
   /// wenku8 已关站：推荐改为本地目录快照随机精选（即时显示，无网络请求）
   Future<void> _load() async {
-    setState(() { _loading = true; _shelfPage = 0; });
+    setState(() { _loading = true; _shelfPage = 0; _selectedIdx = 0; });
     final all = NovelCatalog.instance.listPage(sort: 'hot', page: 1);
     final pool = [...all]..shuffle();
     final books = pool.take(48).map((e) => e.toBook()).toList();
@@ -168,7 +210,8 @@ class _RecommendTabState extends State<_RecommendTab> {
     final books = _books;
     final maxPage = (books.length / _perPage).ceil();
     final shelfBooks = books.skip(_shelfPage * _perPage).take(_perPage).toList();
-    final featured = shelfBooks.isNotEmpty ? shelfBooks.first : null;
+    final selIdx = _selectedIdx.clamp(0, shelfBooks.isEmpty ? 0 : shelfBooks.length - 1);
+    final featured = shelfBooks.isNotEmpty ? shelfBooks[selIdx] : null;
 
     return RefreshIndicator(
       color: ArchiveTheme.ink,
@@ -239,7 +282,8 @@ class _RecommendTabState extends State<_RecommendTab> {
                     BookSpine(
                       index: i,
                       title: shelfBooks[i].title,
-                      onTap: () => _open(shelfBooks[i]),
+                      selected: i == selIdx,
+                      onTap: () => setState(() => _selectedIdx = i),
                     ),
                 ],
               ),
@@ -290,7 +334,7 @@ class _RecommendTabState extends State<_RecommendTab> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   _pageArrow(Icons.chevron_left, _shelfPage > 0,
-                      () => setState(() => _shelfPage--)),
+                      () => setState(() { _shelfPage--; _selectedIdx = 0; })),
                   const SizedBox(width: 14),
                   Text('${(_shelfPage + 1).toString().padLeft(2, '0')} / ${maxPage.toString().padLeft(2, '0')}',
                       style: TextStyle(fontSize: 13, letterSpacing: 3,
@@ -298,7 +342,7 @@ class _RecommendTabState extends State<_RecommendTab> {
                           fontFeatures: const [FontFeature.tabularFigures()])),
                   const SizedBox(width: 14),
                   _pageArrow(Icons.chevron_right, _shelfPage < maxPage - 1,
-                      () => setState(() => _shelfPage++)),
+                      () => setState(() { _shelfPage++; _selectedIdx = 0; })),
                 ],
               ),
             ),
@@ -560,19 +604,21 @@ class _BookCard extends StatelessWidget {
                             child: Center(child: Icon(Icons.book, color: Colors.grey))),
                   ),
                 ),
-                // 来源角标
+                // 来源角标（墨色描边档案标签）
                 Positioned(
                   top: 4,
                   right: 4,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                     decoration: BoxDecoration(
-                      color: isLino ? Colors.orange.withOpacity(0.85) : Colors.blue.withOpacity(0.85),
+                      color: Colors.white.withOpacity(0.85),
                       borderRadius: BorderRadius.circular(3),
+                      border: Border.all(color: ArchiveTheme.divider(context), width: 0.5),
                     ),
                     child: Text(
                       isLino ? '哔哩' : '文库',
-                      style: const TextStyle(fontSize: 9, color: Colors.white, fontWeight: FontWeight.bold),
+                      style: TextStyle(fontSize: 9, letterSpacing: 1,
+                          color: ArchiveTheme.text(context), fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),
