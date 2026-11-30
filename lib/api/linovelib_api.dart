@@ -257,9 +257,10 @@ class LinovelibApi {
           .replaceAll(RegExp(r'&#\d+;'), '')
           .trim();
       if (t.isEmpty) continue;
-      // 过滤广告/推广行
+      // 过滤广告/推广行（仅匹配明确的推广文案，避免误杀正文）
       if (t.contains('哔哩轻小说') && t.length < 30) continue;
-      if (RegExp(r'(app|手机|客户端|广告|www\.|https?://)').hasMatch(t) && t.length < 40) continue;
+      if (t.contains('linovelib.com') && t.length < 40) continue;
+      if (RegExp(r'^(www\.|https?://)\S+$').hasMatch(t)) continue; // 纯 URL 行
       paras.add(t);
     }
     return paras.join('\n');

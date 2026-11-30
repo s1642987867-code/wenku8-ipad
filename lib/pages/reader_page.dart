@@ -287,10 +287,38 @@ class _ReaderPageState extends State<ReaderPage> {
       if (paras[i].contains(query)) hits.add(i);
     }
     setState(() { _searchQuery = query; _searchHits = hits; });
-    if (hits.isNotEmpty && SettingsService.instance.current.pageMode == 'scroll') {
-      // 滚动模式：跳到第一个命中段
-      _scrollToParagraph(hits.first);
+    if (hits.isNotEmpty) {
+      if (SettingsService.instance.current.pageMode == 'scroll') {
+        // 滚动模式：跳到第一个命中段
+        _scrollToParagraph(hits.first);
+      } else {
+        // 翻页模式：跳到第一个命中段所在的页
+        final page = _pageOfParagraph(hits.first);
+        if (page >= 0 && _pageController.hasClients) {
+          _pageController.jumpToPage(page);
+        } else if (page >= 0) {
+          setState(() => _currentPage = page);
+        }
+      }
     }
+  }
+
+  /// 返回段落所在页码（翻页模式）；找不到返回 -1
+  int _pageOfParagraph(int paraIdx) {
+    for (var i = 0; i < _pages.length; i++) {
+      final globalStart = _paragraphStartIndex(i);
+      if (paraIdx >= globalStart && paraIdx < globalStart + _pages[i].length) return i;
+    }
+    return -1;
+  }
+
+  /// 第 i 页首段在全文段落列表中的索引
+  int _paragraphStartIndex(int pageIdx) {
+    int n = 0;
+    for (var i = 0; i < pageIdx && i < _pages.length; i++) {
+      n += _pages[i].length;
+    }
+    return n;
   }
 
   void _scrollToParagraph(int paraIdx) {
@@ -436,7 +464,11 @@ class _ReaderPageState extends State<ReaderPage> {
           actions: [
             IconButton(icon: const Icon(Icons.search), onPressed: _showSearchSheet, tooltip: '章内查找'),
             IconButton(icon: const Icon(Icons.headphones_outlined), onPressed: _showTtsSheet, tooltip: '听书'),
-            IconButton(icon: const Icon(Icons.download_outlined), onPressed: _cacheWholeBook, tooltip: '缓存全本'),
+            IconButton(
+              icon: const Icon(Icons.download_outlined),
+              onPressed: widget.book.source == BookSource.linovelib ? _cacheWholeBook : null,
+              tooltip: widget.book.source == BookSource.linovelib ? '缓存全本' : 'wenku8 已关站，无法缓存全本',
+            ),
             IconButton(icon: const Icon(Icons.bookmark_add_outlined), onPressed: _addBookmark, tooltip: '添加书签'),
             IconButton(icon: const Icon(Icons.bookmarks_outlined), onPressed: _showBookmarks, tooltip: '书签列表'),
             IconButton(icon: const Icon(Icons.toc), onPressed: () => _scaffoldKey.currentState?.openEndDrawer()),
@@ -573,7 +605,10 @@ class _ReaderPageState extends State<ReaderPage> {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: _pages[i].map((p) => p.startsWith('IMG::')
+                    children: _pages[i].asMap().entries.map((pe) {
+                      final p = pe.value;
+                      final isHit = _searchHits.contains(_paragraphStartIndex(i) + pe.key);
+                      return p.startsWith('IMG::')
                         ? Padding(
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             child: Image.network(
@@ -586,17 +621,22 @@ class _ReaderPageState extends State<ReaderPage> {
                           )
                         : Padding(
                       padding: EdgeInsets.only(bottom: settings.paragraphSpacing),
-                      child: Text(
-                        '$indentStr$p',
-                        style: TextStyle(
-                          fontSize: settings.fontSize,
-                          height: settings.lineHeight,
-                          color: textColor,
-                          fontFamily: settings.fontFamily == 'system' ? null : settings.fontFamily,
+                      child: Container(
+                        decoration: isHit ? BoxDecoration(color: Colors.yellow.withOpacity(0.25), borderRadius: BorderRadius.circular(4)) : null,
+                        padding: isHit ? const EdgeInsets.symmetric(horizontal: 4) : EdgeInsets.zero,
+                        child: Text(
+                          '$indentStr$p',
+                          style: TextStyle(
+                            fontSize: settings.fontSize,
+                            height: settings.lineHeight,
+                            color: textColor,
+                            fontFamily: settings.fontFamily == 'system' ? null : settings.fontFamily,
+                          ),
+                          textAlign: settings.justifyText ? TextAlign.justify : TextAlign.left,
                         ),
-                        textAlign: settings.justifyText ? TextAlign.justify : TextAlign.left,
                       ),
-                    )).toList(),
+                    );
+                    }).toList(),
                   ),
                 ),
                 Text('${i + 1}/${_pages.length}', style: TextStyle(fontSize: 11, color: textColor.withOpacity(0.4))),
@@ -669,7 +709,8 @@ class _ReaderPageState extends State<ReaderPage> {
                         iconSize: 40,
                         onPressed: () {
                           if (playing) {
-                            TtsService.instance.pause();
+                            // 停止朗读（暂停=终止循环，再播从当前段重读）
+                            TtsService.instance.stop();
                             _ttsPlayingNotifier.value = false;
                           } else {
                             // 从当前段落开始朗读
@@ -745,12 +786,14 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Future<void> _speakFrom(List<String> paras, int startIdx) async {
     await TtsService.instance.setAwaitCompletion(true);
+    // 跳过插图标记行（IMG::url 不能朗读）
     for (var i = startIdx; i < paras.length; i++) {
       if (_ttsStopAt != null && DateTime.now().isAfter(_ttsStopAt!)) {
         await TtsService.instance.stop();
         break;
       }
       if (!_ttsPlayingNotifier.value) break;
+      if (paras[i].startsWith('IMG::')) continue;
       await TtsService.instance.speak(paras[i]);
     }
   }

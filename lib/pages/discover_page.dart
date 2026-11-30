@@ -187,10 +187,12 @@ class _RankingTabState extends State<_RankingTab> {
   int _page = 1;
   bool _hasMore = true;
   final _scrollController = ScrollController();
+  List<Book> _books = [];
 
   @override
   void initState() {
     super.initState();
+    _books = NovelCatalog.instance.listPage(sort: _sort, page: 1).map((e) => e.toBook()).toList();
     _scrollController.addListener(_onScroll);
   }
 
@@ -201,7 +203,10 @@ class _RankingTabState extends State<_RankingTab> {
       if (next.isEmpty) {
         setState(() => _hasMore = false); // 数据取尽，停止递增
       } else {
-        setState(() => _page++);
+        setState(() {
+          _page++;
+          _books.addAll(next.map((e) => e.toBook()));
+        });
       }
     }
   }
@@ -214,10 +219,6 @@ class _RankingTabState extends State<_RankingTab> {
 
   @override
   Widget build(BuildContext context) {
-    final books = <Book>[];
-    for (var p = 1; p <= _page; p++) {
-      books.addAll(NovelCatalog.instance.listPage(sort: _sort, page: p).map((e) => e.toBook()));
-    }
     return Column(
       children: [
         Padding(
@@ -230,7 +231,7 @@ class _RankingTabState extends State<_RankingTab> {
             ],
           ),
         ),
-        Expanded(child: _BookGrid(books, controller: _scrollController)),
+        Expanded(child: _BookGrid(_books, controller: _scrollController)),
       ],
     );
   }
@@ -241,7 +242,10 @@ class _RankingTabState extends State<_RankingTab> {
       child: ChoiceChip(
         label: Text(label),
         selected: _sort == sort,
-        onSelected: (_) => setState(() { _sort = sort; _page = 1; _hasMore = true; }),
+        onSelected: (_) => setState(() {
+          _sort = sort; _page = 1; _hasMore = true;
+          _books = NovelCatalog.instance.listPage(sort: sort, page: 1).map((e) => e.toBook()).toList();
+        }),
       ),
     );
   }
@@ -258,6 +262,7 @@ class _CategoryTabState extends State<_CategoryTab> {
   int _page = 1;
   bool _hasMore = true;
   final _scrollController = ScrollController();
+  List<Book> _books = [];
 
   @override
   void initState() {
@@ -269,11 +274,17 @@ class _CategoryTabState extends State<_CategoryTab> {
         if (next.isEmpty) {
           setState(() => _hasMore = false);
         } else {
-          setState(() => _page++);
+          setState(() {
+            _page++;
+            _books.addAll(next.map((e) => e.toBook()));
+          });
         }
       }
     });
     _selectedTag = NovelCatalog.instance.tags.isNotEmpty ? NovelCatalog.instance.tags.first : null;
+    if (_selectedTag != null) {
+      _books = NovelCatalog.instance.listPage(tag: _selectedTag, page: 1).map((e) => e.toBook()).toList();
+    }
   }
 
   @override
@@ -285,14 +296,6 @@ class _CategoryTabState extends State<_CategoryTab> {
   @override
   Widget build(BuildContext context) {
     final tags = NovelCatalog.instance.tags;
-    final books = <Book>[];
-    if (_selectedTag != null) {
-      for (var p = 1; p <= _page; p++) {
-        books.addAll(NovelCatalog.instance
-            .listPage(tag: _selectedTag, page: p)
-            .map((e) => e.toBook()));
-      }
-    }
     return Row(
       children: [
         SizedBox(
@@ -304,13 +307,16 @@ class _CategoryTabState extends State<_CategoryTab> {
               return ListTile(
                 title: Text(tag),
                 selected: tag == _selectedTag,
-                onTap: () => setState(() { _selectedTag = tag; _page = 1; _hasMore = true; }),
+                onTap: () => setState(() {
+                  _selectedTag = tag; _page = 1; _hasMore = true;
+                  _books = NovelCatalog.instance.listPage(tag: tag, page: 1).map((e) => e.toBook()).toList();
+                }),
               );
             },
           ),
         ),
         const VerticalDivider(width: 1),
-        Expanded(child: _BookGrid(books, controller: _scrollController)),
+        Expanded(child: _BookGrid(_books, controller: _scrollController)),
       ],
     );
   }
