@@ -445,7 +445,17 @@ class _ReaderPageState extends State<ReaderPage> {
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
-                ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('加载失败: $_error', style: TextStyle(color: Colors.grey), textAlign: TextAlign.center)))
+                ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('加载失败: $_error', style: TextStyle(color: Colors.grey), textAlign: TextAlign.center),
+                      const SizedBox(height: 16),
+                      FilledButton.tonal(
+                        onPressed: () => _loadChapter(),
+                        child: const Text('重试'),
+                      ),
+                    ],
+                  )))
                 : _buildBody(settings, textColor, indentStr),
         bottomNavigationBar: _loading ? null : _buildBottomBar(settings, textColor),
         endDrawer: Drawer(

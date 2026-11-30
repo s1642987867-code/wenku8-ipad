@@ -133,13 +133,28 @@ class LinovelibApi {
     final html = await _get('/novel/$nid/catalog');
     final volumes = <Volume>[];
 
-    // 卷：`<div class="volume clearfix" data-category="N">` 内 `<h3>` 卷名 + 章节列表
-    // 容错方案：按章节链接顺序切卷
-    final volTitleRe = RegExp(r'<h3[^>]*>([^<]+)</h3>');
+    // 卷：`<div class="volume clearfix">` 内 `<h2 class="v-line">卷名</h2>` + 后续章节列表
+    // （2026-11 实测：卷标题是 h2.v-line，不是 h3）
+    final volTitleRe = RegExp(r'<h[23][^>]*>([^<]{2,80})</h[23]>');
     final chRe = RegExp(r'<a[^>]*href="/novel/\d+/(\d+)\.html"[^>]*>\s*([^<]+?)\s*</a>');
+    // 卷标题链接含 vol_ 前缀；章节是纯数字。用它区分
+    final volLinkRe = RegExp(r'<h[23][^>]*>\s*<a[^>]*href="/novel/\d+/vol_\d+\.html"[^>]*>([^<]+)</a>');
 
-    final h3s = volTitleRe.allMatches(html).toList();
-    final matches = chRe.allMatches(html).toList();
+    // 匹配卷标题（h2/h3 包含 vol_ 链接的；或纯 h2/h3 文本兜底）
+    final h3s = volLinkRe.allMatches(html).toList();
+    if (h3s.isEmpty) {
+      // 兜底：h2/h3 且不是书名（书名在 <h1>）
+      for (final m in volTitleRe.allMatches(html)) {
+        final t = m.group(1)!.trim();
+        // 排除含章节链接的（章节标题也在a里但href是数字.html）
+        if (RegExp(r'vol_\d+|插图|人物简介').hasMatch(t)) continue;
+        // 只取后随 chapter-list 的
+        final after = html.substring(m.end, (m.end + 3000).clamp(0, html.length));
+        if (after.contains('chapter-list') || after.contains('/novel/')) {
+          h3s.add(m);
+        }
+      }
+    }
 
     if (h3s.length >= 2) {
       // 每个 h3（卷标题）作为分界：收集它之后到下一个 h3 之间的章节

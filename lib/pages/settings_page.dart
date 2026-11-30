@@ -183,7 +183,6 @@ class _SettingsPageState extends State<SettingsPage> {
               final histN = await HistoryService.instance.removeBySource((aid) =>
                   !aid.startsWith('local_') && !aid.startsWith('lino_'));
               // 清 wenku8 章节缓存文件（aid 非 local_/lino_ 前缀）
-              var cacheN = 0;
               await ChapterCacheService.instance.clearWhere((aid) =>
                   !aid.startsWith('local_') && !aid.startsWith('lino_'));
               // 书架上的 wenku8 书移除
@@ -191,11 +190,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   !e.book.aid.startsWith('local_') && !e.book.aid.startsWith('lino_')).toList();
               for (final e in shelf) {
                 await ShelfService.instance.remove(e.book.aid);
-                cacheN++;
               }
               if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text('已清除：历史 $histN 条、书架 $cacheN 本、wenku8 章节缓存')),
+                content: Text('已清除：历史 $histN 条、书架 ${shelf.length} 本、相关章节缓存')),
               );
               setState(() {});
             },

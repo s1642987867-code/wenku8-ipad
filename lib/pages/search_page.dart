@@ -36,21 +36,18 @@ class _SearchPageState extends State<SearchPage> {
         setState(() { _results = [book]; _searching = false; });
         return;
       }
-      // 关键词：聚合多榜单 × 前3页建索引，按标题匹配
+      // 关键词：聚合多榜单 × 前2页建索引，按标题匹配
       // （站点 /s/ 搜索有验证码防护，无法直搜）
       final all = <Book>[];
       final periods = ['monthvisit', 'weekvisit', 'allvisit',
-                       'monthvote', 'weekvote', 'allvote',
-                       'lastupdate', 'postdate', 'goodnum'];
+                       'monthvote', 'weekvote', 'lastupdate'];
       for (final p in periods) {
-        for (var page = 1; page <= 3; page++) {
-          try {
-            all.addAll(await _lino.rankingPage(period: p, page: page));
-          } catch (_) {
-            break; // 该榜单分页不可用，换下一榜单
-          }
+        try {
+          all.addAll(await _lino.rankingPage(period: p, page: 1));
+        } catch (_) {
+          continue; // 该榜单不可用，换下一榜单
         }
-        if (mounted && all.length >= 120) break; // 够多了提前停，省时间
+        if (all.length >= 60) break; // 前2个榜单就够60+本，节省请求
       }
       if (!mounted) return;
       // 按 aid 去重 + 标题/作者匹配
@@ -60,11 +57,29 @@ class _SearchPageState extends State<SearchPage> {
           .where((b) => b.title.contains(kwTrim) || kwTrim.contains(b.title) ||
                         (b.author?.contains(kwTrim) ?? false))
           .toList();
+      // 不到结果时再补抓更多榜单页
+      if (filtered.isEmpty) {
+        for (final p in periods) {
+          try { all.addAll(await _lino.rankingPage(period: p, page: 2)); } catch (_) {}
+          if (!mounted) return;
+          final byId2 = <String, Book>{};
+          for (final b in all) { byId2[b.aid] = b; }
+          final f2 = byId2.values
+              .where((b) => b.title.contains(kwTrim) || kwTrim.contains(b.title) ||
+                            (b.author?.contains(kwTrim) ?? false))
+              .toList();
+          if (f2.isNotEmpty) {
+            setState(() { _results = f2; _searching = false; _onlineError = null; });
+            return;
+          }
+          if (all.length >= 240) break;
+        }
+      }
       setState(() {
         _results = filtered;
         _searching = false;
         _onlineError = filtered.isEmpty
-            ? '未在哔哩热门榜（约240本）中找到「$kwTrim」。\n建议：\n1. 输入书号(NID)直达，如 2725\n2. 浏览「发现 → 哔哩·月榜」\n3. 换个关键词（书名常见叫法）'
+            ? '未在哔哩热门榜中找到「$kwTrim」。\n建议：\n1. 输入书号(NID)直达，如 2725\n2. 浏览「发现 → 哔哩·月榜」\n3. 换个关键词（书名常见叫法）'
             : null;
       });
     } catch (e) {

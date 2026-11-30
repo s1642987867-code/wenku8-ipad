@@ -170,12 +170,12 @@ class LocalLibraryService {
         (bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0x00 && bytes[3] == 0x00))) {
       return _decodeUtf32(bytes);
     }
-    // UTF-16 BOM
+    // UTF-16 BOM（跳过 BOM 本身，避免 U+FEFF 残留正文）
     if (bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) {
-      return _decodeUtf16(bytes, littleEndian: true);
+      return _decodeUtf16(bytes.sublist(2), littleEndian: true);
     }
     if (bytes.length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) {
-      return _decodeUtf16(bytes, littleEndian: false);
+      return _decodeUtf16(bytes.sublist(2), littleEndian: false);
     }
     // 无 BOM 的 UTF-16：中文文本特征是大量 0x00 字节（每两个字节一个高位的 0x00）
     if (bytes.length > 100) {
@@ -220,7 +220,9 @@ class LocalLibraryService {
   String _decodeUtf32(List<int> b) {
     final sb = StringBuffer();
     final le = b[0] == 0xFF;
-    for (var i = 4; i + 3 < b.length; i += 4) {
+    // b 已含 BOM（_decodeAuto 未跳过 4 字节 BOM），从第 4/0 字节对齐处理
+    final start = (b[0] == 0x00 || b[0] == 0xFF) ? 4 : 0;
+    for (var i = start; i + 3 < b.length; i += 4) {
       final v = le
           ? (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24))
           : ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]);

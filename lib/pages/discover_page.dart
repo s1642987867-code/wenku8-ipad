@@ -6,8 +6,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 
 import '../api/linovelib_api.dart';
 import '../api/novel_catalog.dart';
-import '../api/web_scraper.dart';
-import '../api/wenku8_api.dart';
 import '../models/models.dart';
 import 'book_detail_page.dart';
 
@@ -130,16 +128,8 @@ class _RecommendTab extends StatefulWidget {
 }
 
 class _RecommendTabState extends State<_RecommendTab> {
-  final _scraper = WebScraper();
   List<Book>? _books;
   bool _loading = true;
-
-  // 精选 aid 池（知名作品）
-  static const _featuredAids = [
-    1903, 2033, 2148, 2313, 2701, 2847, 3214, 3999,
-    1201, 1955, 2203, 2455, 2893, 1636, 1, 2906,
-    2725, 5491, 5131, 3605, 4279, 1501, 1806, 2259,
-  ];
 
   @override
   void initState() {
@@ -147,21 +137,13 @@ class _RecommendTabState extends State<_RecommendTab> {
     _load();
   }
 
+  /// wenku8 已关站：推荐改为本地目录快照随机精选（即时显示，无网络请求）
   Future<void> _load() async {
     setState(() { _loading = true; });
-    final books = <Book>[];
-    // 随机取 12 本实时抓取
-    final pool = [..._featuredAids]..shuffle();
-    for (final aid in pool.take(12)) {
-      try {
-        final b = await _scraper.bookInfo(aid.toString());
-        books.add(b);
-      } catch (_) {
-        // 失败用本地目录兜底
-        final local = NovelCatalog.instance.search('', limit: 0); // no-op
-        books.add(Book(aid: aid.toString(), title: '文库作品 #$aid', coverUrl: WebScraperCover.url(aid.toString())));
-      }
-    }
+    final all = NovelCatalog.instance.listPage(sort: 'hot', page: 1);
+    final pool = [...all]..shuffle();
+    final books = pool.take(24).map((e) => e.toBook()).toList();
+    if (!mounted) return;
     setState(() { _books = books; _loading = false; });
   }
 
@@ -173,13 +155,23 @@ class _RecommendTabState extends State<_RecommendTab> {
         children: [
           CircularProgressIndicator(),
           SizedBox(height: 12),
-          Text('正在在线获取推荐...', style: TextStyle(color: Colors.grey, fontSize: 12)),
+          Text('正在加载推荐...', style: TextStyle(color: Colors.grey, fontSize: 12)),
         ],
       ));
     }
     return RefreshIndicator(
       onRefresh: _load,
-      child: _BookGrid(_books ?? []),
+      child: Column(
+        children: [
+          Container(
+            color: Colors.orange.shade50,
+            padding: const EdgeInsets.all(8),
+            child: const Text('轻小说文库已关站，以下书目来自本地目录快照，仅供浏览。',
+              style: TextStyle(fontSize: 12, color: Colors.orange)),
+          ),
+          Expanded(child: _BookGrid(_books ?? [])),
+        ],
+      ),
     );
   }
 }
