@@ -136,12 +136,12 @@ class ArchiveTheme {
           backgroundColor: glass,
           indicatorColor: ink.withOpacity(0.08),
           iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
-              color: s.selected ? ink : inkFaint)),
+              color: s.contains(WidgetState.selected) ? ink : inkFaint)),
           labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
               fontSize: 11,
-              fontWeight: s.selected ? FontWeight.w700 : FontWeight.w400,
+              fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w400,
               letterSpacing: 2,
-              color: s.selected ? ink : inkFaint)),
+              color: s.contains(WidgetState.selected) ? ink : inkFaint)),
         ),
         dividerTheme: const DividerThemeData(color: line, thickness: 1, space: 1),
         textTheme: const TextTheme(
