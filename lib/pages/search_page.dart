@@ -7,6 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 
 import '../api/linovelib_api.dart';
 import '../models/models.dart';
+import '../src/archive_theme.dart';
 import 'book_detail_page.dart';
 
 class SearchPage extends StatefulWidget {
@@ -113,18 +114,29 @@ class _SearchPageState extends State<SearchPage> {
         children: [
           Expanded(
             child: !_searched
-                ? const Center(
-                    child: Text(
-                      '哔哩轻小说 (linovelib.com)\n书名/作者搜索（热门榜聚合） · 输入书号(NID)直达',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey),
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('W8',
+                            style: TextStyle(fontSize: 36, fontWeight: FontWeight.w900,
+                                letterSpacing: 4, color: ArchiveTheme.text(context))),
+                        const SizedBox(height: 10),
+                        Text('哔哩轻小说 · 档案检索',
+                            style: TextStyle(fontSize: 13, letterSpacing: 4,
+                                color: ArchiveTheme.textSoft(context))),
+                        const SizedBox(height: 6),
+                        Text('书名/作者搜索（热门榜聚合） · 输入书号(NID)直达',
+                            style: TextStyle(fontSize: 11, color: ArchiveTheme.textFaint(context))),
+                      ],
                     ),
                   )
                 : _searching
-                    ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        CircularProgressIndicator(),
-                        SizedBox(height: 12),
-                        Text('正在聚合热门榜单...', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                    ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const SizedBox(width: 22, height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: ArchiveTheme.ink)),
+                        const SizedBox(height: 12),
+                        Text('正在翻阅热门档案...', style: TextStyle(color: ArchiveTheme.textFaint(context), fontSize: 12, letterSpacing: 2)),
                       ]))
                     : _onlineError != null
                         ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_onlineError!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.orange))))

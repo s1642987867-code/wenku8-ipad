@@ -1,12 +1,15 @@
 /// 发现页：推荐 / 排行 / 分类（基于本地目录快照）
 library;
 
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 import '../api/linovelib_api.dart';
 import '../api/novel_catalog.dart';
 import '../models/models.dart';
+import '../src/archive_theme.dart';
 import 'book_detail_page.dart';
 
 class DiscoverPage extends StatefulWidget {
@@ -24,7 +27,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
         appBar: AppBar(
           title: const Text('发现'),
           bottom: const TabBar(isScrollable: true, tabs: [
-            Tab(text: '推荐'),
+            Tab(text: '书架档案'),
             Tab(text: '排行'),
             Tab(text: '分类'),
             Tab(text: '哔哩·月榜'),
@@ -90,7 +93,8 @@ class _LinovelibTabState extends State<_LinovelibTab> {
           child: _error != null
               ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.orange))))
               : _books == null
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: SizedBox(width: 22, height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: ArchiveTheme.ink)))
                   : RefreshIndicator(
                       onRefresh: _load,
                       child: ListView.builder(
@@ -128,8 +132,11 @@ class _RecommendTab extends StatefulWidget {
 }
 
 class _RecommendTabState extends State<_RecommendTab> {
-  List<Book>? _books;
+  List<Book> _books = [];
   bool _loading = true;
+  int _shelfPage = 0;       // 书架页码（每页 8 本）
+  int _perPage = 8;
+  bool _gridView = false;   // 书架视图 / 网格视图切换
 
   @override
   void initState() {
@@ -139,10 +146,10 @@ class _RecommendTabState extends State<_RecommendTab> {
 
   /// wenku8 已关站：推荐改为本地目录快照随机精选（即时显示，无网络请求）
   Future<void> _load() async {
-    setState(() { _loading = true; });
+    setState(() { _loading = true; _shelfPage = 0; });
     final all = NovelCatalog.instance.listPage(sort: 'hot', page: 1);
     final pool = [...all]..shuffle();
-    final books = pool.take(24).map((e) => e.toBook()).toList();
+    final books = pool.take(48).map((e) => e.toBook()).toList();
     if (!mounted) return;
     setState(() { _books = books; _loading = false; });
   }
@@ -153,24 +160,185 @@ class _RecommendTabState extends State<_RecommendTab> {
       return const Center(child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CircularProgressIndicator(),
-          SizedBox(height: 12),
-          Text('正在加载推荐...', style: TextStyle(color: Colors.grey, fontSize: 12)),
+          SizedBox(width: 22, height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2, color: ArchiveTheme.ink)),
         ],
       ));
     }
+    final books = _books;
+    final maxPage = (books.length / _perPage).ceil();
+    final shelfBooks = books.skip(_shelfPage * _perPage).take(_perPage).toList();
+    final featured = shelfBooks.isNotEmpty ? shelfBooks.first : null;
+
     return RefreshIndicator(
+      color: ArchiveTheme.ink,
       onRefresh: _load,
-      child: Column(
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
         children: [
-          Container(
-            color: Colors.orange.shade50,
-            padding: const EdgeInsets.all(8),
-            child: const Text('轻小说文库已关站，以下书目来自本地目录快照，仅供浏览。',
-              style: TextStyle(fontSize: 12, color: Colors.orange)),
+          // ===== 档案式头部：W8 徽标 + 标题 =====
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: Row(
+              children: [
+                // W8 方块徽标
+                Container(
+                  width: 52, height: 52,
+                  decoration: BoxDecoration(
+                    color: ArchiveTheme.ink,
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 10, offset: const Offset(0, 3))],
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text('W8',
+                      style: TextStyle(color: Color(0xFFF7F4EE),
+                          fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                ),
+                const SizedBox(width: 14),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('轻小说文库',
+                        style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800,
+                            letterSpacing: 3, color: ArchiveTheme.text(context))),
+                    Text('WENKU8 / READING ARCHIVE',
+                        style: TextStyle(fontSize: 9, letterSpacing: 2.5,
+                            color: ArchiveTheme.textFaint(context))),
+                  ],
+                ),
+              ],
+            ),
           ),
-          Expanded(child: _BookGrid(_books ?? [])),
+          // ===== 档案编号行 =====
+          ArchiveTheme.sectionHeader(context, '01', 'Catalog'),
+          // 标题行 + 视图切换
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
+            child: Row(
+              children: [
+                Text('最近更新',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700,
+                        color: ArchiveTheme.text(context))),
+                const Spacer(),
+                IconButton(
+                  tooltip: _gridView ? '书架视图' : '网格视图',
+                  icon: Icon(_gridView ? Icons.auto_stories_outlined : Icons.grid_view_outlined,
+                      size: 20, color: ArchiveTheme.textSoft(context)),
+                  onPressed: () => setState(() => _gridView = !_gridView),
+                ),
+              ],
+            ),
+          ),
+          if (!_gridView) ...[
+            // ===== 3D 立体书架 =====
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: BookshelfRow(
+                bookSpines: [
+                  for (var i = 0; i < shelfBooks.length; i++)
+                    BookSpine(
+                      index: i,
+                      title: shelfBooks[i].title,
+                      onTap: () => _open(shelfBooks[i]),
+                    ),
+                ],
+              ),
+            ),
+            // ===== 选中书籍档案卡 =====
+            if (featured != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                child: ArchiveTheme.glassCard(context,
+                  pad: const EdgeInsets.all(18),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(featured.title,
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800,
+                                    color: ArchiveTheme.text(context))),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${featured.author?.isNotEmpty == true ? '${featured.author} · ' : ''}目录快照',
+                              style: TextStyle(fontSize: 13, color: ArchiveTheme.textSoft(context))),
+                          ],
+                        ),
+                      ),
+                      // 打开箭头（圆形描边按钮）
+                      GestureDetector(
+                        onTap: () => _open(featured),
+                        child: Container(
+                          width: 44, height: 44,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: ArchiveTheme.divider(context), width: 1.5),
+                          ),
+                          child: Icon(Icons.north_east, size: 18, color: ArchiveTheme.text(context)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            // ===== 页码导航 ‹ 01/06 › =====
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _pageArrow(Icons.chevron_left, _shelfPage > 0,
+                      () => setState(() => _shelfPage--)),
+                  const SizedBox(width: 14),
+                  Text('${(_shelfPage + 1).toString().padLeft(2, '0')} / ${maxPage.toString().padLeft(2, '0')}',
+                      style: TextStyle(fontSize: 13, letterSpacing: 3,
+                          color: ArchiveTheme.textSoft(context),
+                          fontFeatures: const [FontFeature.tabularFigures()])),
+                  const SizedBox(width: 14),
+                  _pageArrow(Icons.chevron_right, _shelfPage < maxPage - 1,
+                      () => setState(() => _shelfPage++)),
+                ],
+              ),
+            ),
+          ] else
+            // ===== 网格视图 =====
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: _BookGrid(books, shrinkWrap: true),
+            ),
+          const SizedBox(height: 8),
+          Center(
+            child: Text('已经到底了',
+                style: TextStyle(fontSize: 11, letterSpacing: 2,
+                    color: ArchiveTheme.textFaint(context))),
+          ),
         ],
+      ),
+    );
+  }
+
+  void _open(Book b) => Navigator.push(context,
+      MaterialPageRoute(builder: (_) => BookDetailPage(aid: b.aid, book: b)));
+
+  Widget _pageArrow(IconData icon, bool enabled, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: enabled ? onTap : null,
+      child: Container(
+        width: 36, height: 36,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+              color: enabled
+                  ? ArchiveTheme.divider(context)
+                  : ArchiveTheme.divider(context).withOpacity(0.4),
+              width: 1.5),
+        ),
+        child: Icon(icon, size: 18,
+            color: enabled
+                ? ArchiveTheme.text(context)
+                : ArchiveTheme.textFaint(context).withOpacity(0.5)),
       ),
     );
   }
@@ -326,14 +494,15 @@ class _CategoryTabState extends State<_CategoryTab> {
 class _BookGrid extends StatelessWidget {
   final List<Book> books;
   final ScrollController? controller;
-  const _BookGrid(this.books, {this.controller});
+  final bool shrinkWrap;
+  const _BookGrid(this.books, {this.controller, this.shrinkWrap = false});
 
   @override
   Widget build(BuildContext context) {
     if (books.isEmpty) {
       return const Center(
         child: Text(
-          '目录暂无数据\n试试「哔哩·月榜」在线书源\n或使用搜索页（本地热门书目兜底）',
+          '目录暂无数据\n试试「哔哩·月榜」在线书源',
           textAlign: TextAlign.center,
           style: TextStyle(color: Colors.grey),
         ),
@@ -341,6 +510,8 @@ class _BookGrid extends StatelessWidget {
     }
     return GridView.builder(
       controller: controller,
+      shrinkWrap: shrinkWrap,
+      physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
       padding: const EdgeInsets.all(12),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 140,

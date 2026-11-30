@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'api/novel_catalog.dart';
 import 'src/gbk.dart';
+import 'src/archive_theme.dart';
 import 'pages/main_page.dart';
 import 'services/local_import.dart';
 import 'services/services.dart';
@@ -62,20 +63,8 @@ class _Wenku8AppState extends State<Wenku8App> {
     return MaterialApp(
       title: '轻小说文库',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF6750A4),
-          brightness: Brightness.light,
-        ),
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF6750A4),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
+      theme: ArchiveTheme.theme(),
+      darkTheme: ArchiveTheme.darkTheme(),
       home: _ready ? const MainPage() : const _SplashScreen(),
     );
   }
@@ -90,11 +79,18 @@ class _SplashScreen extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.book, size: 64, color: Color(0xFF6750A4)),
-            SizedBox(height: 16),
-            Text('轻小说文库', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-            SizedBox(height: 8),
-            CircularProgressIndicator(),
+            Text('W8',
+                style: TextStyle(fontSize: 40, fontWeight: FontWeight.w900,
+                    letterSpacing: 4, color: ArchiveTheme.ink)),
+            SizedBox(height: 20),
+            Text('轻小说文库', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600,
+                letterSpacing: 6, color: ArchiveTheme.inkSoft)),
+            SizedBox(height: 4),
+            Text('WENKU8 / READING ARCHIVE',
+                style: TextStyle(fontSize: 10, letterSpacing: 3, color: ArchiveTheme.inkFaint)),
+            SizedBox(height: 28),
+            SizedBox(width: 22, height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2, color: ArchiveTheme.ink)),
           ],
         ),
       ),

@@ -208,8 +208,9 @@ class _ReaderPageState extends State<ReaderPage> {
     final paras = _paragraphs;
     // 粗略估算：每页容 (可用高度 / 行高) 行，每段约 (字符数*字号/页宽) 行
     if (paras.isEmpty) { _pages = [[]]; return; }
-    // 简化分页：每页固定段数（大屏约 10-14 段，按字号动态调整）
-    final perPage = (settings.fontSize <= 16) ? 14 : (settings.fontSize <= 20 ? 11 : 8);
+    // 简化分页：每页固定段数（大屏约 10-14 段，按字号动态调整；对页模式每页承载减半）
+    var perPage = (settings.fontSize <= 16) ? 14 : (settings.fontSize <= 20 ? 11 : 8);
+    if (settings.pageMode == 'dual') perPage = (perPage / 2).round();
     _pages = [];
     for (var i = 0; i < paras.length; i += perPage) {
       _pages.add(paras.sublist(i, (i + perPage).clamp(0, paras.length)));
@@ -253,15 +254,19 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   void _pageUp() {
-    if (_currentPage > 0) {
-      setState(() => _currentPage--);
+    final step = SettingsService.instance.current.pageMode == 'dual' ? 2 : 1;
+    if (_currentPage >= step) {
+      setState(() => _currentPage -= step);
     } else {
       _prevChapter();
     }
   }
 
   void _pageDown() {
-    if (_currentPage < _pages.length - 1) {
+    final step = SettingsService.instance.current.pageMode == 'dual' ? 2 : 1;
+    if (_currentPage + step < _pages.length) {
+      setState(() => _currentPage += step);
+    } else if (step == 1 && _currentPage < _pages.length - 1) {
       setState(() => _currentPage++);
     } else {
       _nextChapter();
@@ -502,7 +507,112 @@ class _ReaderPageState extends State<ReaderPage> {
     if (settings.pageMode == 'scroll') {
       return _buildScrollBody(settings, textColor, indentStr);
     }
+    if (settings.pageMode == 'dual') {
+      return _buildDualBody(settings, textColor, indentStr);
+    }
     return _buildPageBody(settings, textColor, indentStr);
+  }
+
+  // ============ 大屏对页模式（左右两页并排，iPad 横屏对开书） ============
+  Widget _buildDualBody(ReaderSettings settings, Color textColor, String indentStr) {
+    // 对页：每次前进 2 页；_currentPage 为左页索引
+    final left = _currentPage;
+    final right = _currentPage + 1;
+    final leftParas = left < _pages.length ? _pages[left] : <String>[];
+    final rightParas = right < _pages.length ? _pages[right] : <String>[];
+
+    Widget paper(List<String> paras, int pageNo) {
+      return Expanded(
+        child: Container(
+          margin: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: _effectiveBgColor(),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.black.withOpacity(0.08), width: 1),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 10, offset: const Offset(0, 2)),
+            ],
+          ),
+          padding: EdgeInsets.symmetric(horizontal: settings.marginH * 0.7, vertical: settings.marginV),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  children: paras.map((p) => p.startsWith('IMG::')
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Image.network(
+                            p.substring(5),
+                            fit: BoxFit.contain,
+                            width: double.infinity,
+                            headers: const {'Referer': 'https://www.linovelib.com/', 'User-Agent': 'Mozilla/5.0'},
+                            errorBuilder: (_, __, ___) => const SizedBox(height: 80, child: Center(child: Text('插图加载失败', style: TextStyle(color: Colors.grey, fontSize: 13)))),
+                          ),
+                        )
+                      : Padding(
+                          padding: EdgeInsets.only(bottom: settings.paragraphSpacing),
+                          child: Text(
+                            '$indentStr$p',
+                            style: TextStyle(
+                              fontSize: settings.fontSize * 0.9, // 对页稍小
+                              height: settings.lineHeight,
+                              color: textColor,
+                              fontFamily: settings.fontFamily == 'system' ? null : settings.fontFamily,
+                            ),
+                            textAlign: settings.justifyText ? TextAlign.justify : TextAlign.left,
+                          ),
+                        )).toList(),
+                ),
+              ),
+              // 页脚页码
+              if (pageNo >= 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Center(
+                    child: Text('${pageNo + 1}',
+                        style: TextStyle(fontSize: 10, color: textColor.withOpacity(0.4))),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return GestureDetector(
+      onTapUp: (d) => _tapZone(d.localPosition, context.size ?? Size.zero),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Center(
+              child: Text(_currentChapter.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: settings.fontSize, fontWeight: FontWeight.bold, color: textColor)),
+            ),
+          ),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                paper(leftParas, left),
+                // 中缝书脊阴影
+                Container(width: 2, color: Colors.black.withOpacity(0.06)),
+                paper(rightParas, right),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              '页 ${left + 1}-${(right + 1).clamp(1, _pages.length)} / ${_pages.length}',
+              style: TextStyle(fontSize: 11, color: textColor.withOpacity(0.4)),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   // ============ 滚动模式 ============
@@ -879,6 +989,7 @@ class _ReaderSettingsPanelState extends State<ReaderSettingsPanel> {
                   ButtonSegment(value: 'scroll', label: Text('滚动'), icon: Icon(Icons.swap_vert, size: 16)),
                   ButtonSegment(value: 'horizontal', label: Text('横翻'), icon: Icon(Icons.swap_horiz, size: 16)),
                   ButtonSegment(value: 'vertical', label: Text('竖排'), icon: Icon(Icons.menu_book, size: 16)),
+                  ButtonSegment(value: 'dual', label: Text('对页'), icon: Icon(Icons.auto_stories, size: 16)),
                 ],
                 selected: {settings.pageMode},
                 onSelectionChanged: (s) => setState(() => SettingsService.instance.update(settings.copyWith(pageMode: s.first))),

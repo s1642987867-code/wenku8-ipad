@@ -295,7 +295,7 @@ class ReaderSettings {
   final String fontFamily;
   final bool justifyText;
   final double paragraphSpacing;
-  /// 翻页模式：scroll=上下滚动, horizontal=横排左右翻页, vertical=竖排右左翻页
+  /// 翻页模式：scroll=上下滚动, horizontal=横排左右翻页, vertical=竖排右左翻页, dual=大屏对页
   final String pageMode;
   /// 翻页动画：slide=平移, cover=覆盖, none=无, curl=纸页翻动(模拟)
   final String pageAnim;
