@@ -65,6 +65,8 @@ class _ShelfPageState extends State<ShelfPage> {
                   setState(() { _categories.remove(cat); });
                   setSheet(() {});
                   _saveCategories();
+                  // 若删除的是当前筛选分类，重置筛选
+                  if (_categoryFilter == cat && mounted) setState(() => _categoryFilter = null);
                 }),
                 onTap: () { Navigator.pop(sheetCtx); setState(() => _categoryFilter = cat); },
               )),
@@ -391,6 +393,14 @@ class _ShelfPageState extends State<ShelfPage> {
     if (action == 'del') {
       await ShelfService.instance.remove(entry.book.aid);
       await LocalLibraryService.instance.remove(entry.book.aid); // 本地书同时删文件
+      // 从所有自定义分类中移除该书的记录
+      var catChanged = false;
+      _categories.updateAll((k, aids) {
+        final next = aids.where((a) => a != entry.book.aid).toList();
+        if (next.length != aids.length) catChanged = true;
+        return next;
+      });
+      if (catChanged) _saveCategories();
     } else if (action == 'cat') {
       await _assignToCategory(entry.book.aid, entry.book.title);
     }
@@ -431,14 +441,14 @@ class _GridCard extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                     decoration: BoxDecoration(
-                      color: book.aid.startsWith('local_') ? Colors.teal.withOpacity(0.85)
-                          : book.source == BookSource.linovelib ? Colors.orange.withOpacity(0.85)
-                          : Colors.blue.withOpacity(0.85),
+                      color: Colors.white.withOpacity(0.85),
                       borderRadius: BorderRadius.circular(3),
+                      border: Border.all(color: Colors.black.withOpacity(0.15), width: 0.5),
                     ),
                     child: Text(
                       book.aid.startsWith('local_') ? '本地' : book.source == BookSource.linovelib ? '哔哩' : '文库',
-                      style: const TextStyle(fontSize: 9, color: Colors.white, fontWeight: FontWeight.bold),
+                      style: const TextStyle(fontSize: 9, letterSpacing: 1,
+                          color: Color(0xFF1A1814), fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),

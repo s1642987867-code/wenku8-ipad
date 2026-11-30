@@ -162,7 +162,10 @@ class _ReaderPageState extends State<ReaderPage> {
         WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToParagraph(p));
       }
       // 翻页模式：重置到第一页
-      if (_pageController.hasClients) _pageController.jumpToPage(0);
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(0);
+      }
+      _currentPage = 0; // dual/普通翻页统一起点
       ShelfService.instance.updateProgress(
         widget.aid, ch.cid, ch.title, _chapterIdx, 0,
       );
@@ -617,7 +620,9 @@ class _ReaderPageState extends State<ReaderPage> {
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(
-              '页 ${left + 1}-${(right + 1).clamp(1, _pages.length)} / ${_pages.length}',
+              right < _pages.length
+                  ? '页 ${left + 1}-${right + 1} / ${_pages.length}'
+                  : '页 ${left + 1} / ${_pages.length}',
               style: TextStyle(fontSize: 11, color: textColor.withOpacity(0.4)),
             ),
           ),
